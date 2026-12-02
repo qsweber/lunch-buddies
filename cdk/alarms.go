@@ -99,11 +99,21 @@ func createAlarms(scope constructs.Construct, projectStackName string, cfg EnvCo
 
 	// Backstop for failures that never reach a log line: timeouts, crashes, init errors.
 	// The worker and stream router are covered by the workflow-failed rule and the DLQ.
-	awscloudwatch.NewCfnAlarm(scope, jsii.String("ApiFunctionErrorsAlarm"), &awscloudwatch.CfnAlarmProps{
-		AlarmName:          jsii.String(api.Function.Name + "-invocation-errors"),
+	createLambdaErrorAlarm(scope, api.Function, topic)
+
+	return topic
+}
+
+// logMetricNamespace holds the metrics made from log filters.
+const logMetricNamespace = "LunchBuddies"
+
+// createLambdaErrorAlarm alarms when any invocation of fn fails.
+func createLambdaErrorAlarm(scope constructs.Construct, fn *lambdaFunction, topic awssns.CfnTopic) {
+	awscloudwatch.NewCfnAlarm(scope, jsii.String(fn.ID+"FunctionErrorsAlarm"), &awscloudwatch.CfnAlarmProps{
+		AlarmName:          jsii.String(fn.Name + "-invocation-errors"),
 		Namespace:          jsii.String("AWS/Lambda"),
 		MetricName:         jsii.String("Errors"),
-		Dimensions:         []interface{}{&awscloudwatch.CfnAlarm_DimensionProperty{Name: jsii.String("FunctionName"), Value: api.Function.Function.Ref()}},
+		Dimensions:         []interface{}{&awscloudwatch.CfnAlarm_DimensionProperty{Name: jsii.String("FunctionName"), Value: fn.Function.Ref()}},
 		Statistic:          jsii.String("Sum"),
 		Period:             jsii.Number(300),
 		EvaluationPeriods:  jsii.Number(1),
@@ -112,9 +122,4 @@ func createAlarms(scope constructs.Construct, projectStackName string, cfg EnvCo
 		TreatMissingData:   jsii.String("notBreaching"),
 		AlarmActions:       &[]interface{}{topic.Ref()},
 	})
-
-	return topic
 }
-
-// logMetricNamespace holds the metrics made from log filters.
-const logMetricNamespace = "LunchBuddies"

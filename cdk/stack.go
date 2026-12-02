@@ -16,7 +16,11 @@ func NewLunchBuddiesStack(scope constructs.Construct, id string, cfg EnvConfig, 
 	workflows := createWorkflowResources(stack, projectStackName, data)
 	stream := createStreamResources(stack, projectStackName, data, workflows)
 	api := createAPIGatewayResources(stack, projectStackName, cfg, data)
-	createAlarms(stack, projectStackName, cfg, workflows, stream, api)
+	alarmsTopic := createAlarms(stack, projectStackName, cfg, workflows, stream, api)
+	if cfg.ReportTo != "" {
+		report := createWeeklyReport(stack, projectStackName, cfg, data)
+		createLambdaErrorAlarm(stack, report, alarmsTopic)
+	}
 	createCustomDomainResources(stack, cfg, api.Api, api.Stage)
 
 	output := func(name string, value *string) {

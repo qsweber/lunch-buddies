@@ -25,6 +25,7 @@ In short:
 | Path | What |
 | ---- | ---- |
 | `cmd/apigateway`, `cmd/dynamostream`, `cmd/worker` | The three Lambdas: HTTP API, stream router, Step Functions tasks |
+| `cmd/weeklyreport` | Weekly usage email: polls and responses per team (`internal/report`) |
 | `cmd/migrate` | One-off cutover CLI: copies teams from the legacy table, and refuses to run while a legacy poll is in flight |
 | `internal/polls` | Pure domain logic: parsing poll options, grouping, message text |
 | `internal/repositories` | Single-table DynamoDB access (+ `memory/` for tests) |
@@ -69,6 +70,21 @@ together. The redirect URI must be listed under the app's Redirect URLs.
 Under **Event Subscriptions → Subscribe to bot events**, the app needs `app_mention` (commands),
 plus `app_uninstalled` and `tokens_revoked`, so uninstalls are recorded and dead tokens deleted.
 None of these needs an extra scope.
+
+## Weekly report
+
+Every Monday at 15:00 UTC, the `weekly-report` Lambda emails a table with one row per team that
+had activity in the past 7 days: team name, polls run (opened; rejected polls don't count) and
+responses received, plus a total row. It scans the records table, which is fine at this size.
+
+It's on in prod only, configured by `ReportTo` and `ReportFrom` in `cdk/main.go`. The stack
+verifies `ReportFrom`'s domain in SES with DKIM records in the hosted zone. If the SES account is
+still in the sandbox, `ReportTo` must also be a verified identity: an address on the verified
+domain is. A failed run triggers the `weekly-report-invocation-errors` alarm. To send one now:
+
+```bash
+aws lambda invoke --region us-west-2 --function-name lunch-buddies-prod-weekly-report /dev/stdout
+```
 
 ## Deploy
 

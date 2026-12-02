@@ -23,6 +23,12 @@ type EnvConfig struct {
 
 	// AlertEmail, if set, is subscribed to the alarms topic.
 	AlertEmail string
+
+	// ReportTo, if set, gets the weekly usage report (comma-separated addresses), sent from
+	// ReportFrom. The stack verifies ReportFrom's domain in SES, so only one stack per
+	// account and domain may set it.
+	ReportTo   string
+	ReportFrom string
 }
 
 func main() {
@@ -52,6 +58,8 @@ func main() {
 		ApiDomainName:   "api.lunchbuddiesapp.com",
 		ParameterPrefix: "/lunch-buddies/prod",
 		AlertEmail:      "alerts@lunchbuddiesapp.com",
+		ReportTo:        "alerts@lunchbuddiesapp.com",
+		ReportFrom:      "reports@lunchbuddiesapp.com",
 	}, &awscdk.StackProps{
 		Env: &awscdk.Environment{Account: jsii.String(account), Region: jsii.String(region)},
 	})
