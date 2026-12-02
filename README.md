@@ -77,13 +77,15 @@ Every Monday at 15:00 UTC, the `weekly-report` Lambda emails a table with one ro
 had activity in the past 7 days: team name, polls run (opened; rejected polls don't count) and
 responses received, plus a total row. It scans the records table, which is fine at this size.
 
-It's on in prod only, configured by `ReportTo` and `ReportFrom` in `cdk/main.go`. The stack
-verifies `ReportFrom`'s domain in SES with DKIM records in the hosted zone. If the SES account is
+It's configured per stack by `ReportTo` and `ReportFrom` in `cdk/main.go`: prod sends from
+`lunchbuddiesapp.com` and dev from `dev.lunchbuddiesapp.com`. Each stack verifies its own
+`ReportFrom` domain in SES with DKIM records in the hosted zone, so two stacks in the account
+can't share a sending domain. If the SES account is
 still in the sandbox, `ReportTo` must also be a verified identity: an address on the verified
 domain is. A failed run triggers the `weekly-report-invocation-errors` alarm. To send one now:
 
 ```bash
-aws lambda invoke --region us-west-2 --function-name lunch-buddies-prod-weekly-report /dev/stdout
+aws lambda invoke --region us-west-2 --function-name lunch-buddies-<env>-weekly-report /dev/stdout
 ```
 
 ## Deploy

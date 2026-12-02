@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/aws/aws-cdk-go/awscdk/v2/awsevents"
@@ -19,7 +20,7 @@ const reportSchedule = "cron(0 15 ? * MON *)"
 // The email is sent through SES from cfg.ReportFrom, whose domain this stack verifies with
 // DKIM records in the hosted zone.
 func createWeeklyReport(scope constructs.Construct, projectStackName string, cfg EnvConfig, data *DataResources) *lambdaFunction {
-	domain := cfg.ReportFrom[strings.LastIndex(cfg.ReportFrom, "@")+1:]
+	domain := emailDomain(cfg.ReportFrom)
 
 	identity := awsses.NewCfnEmailIdentity(scope, jsii.String("ReportEmailIdentity"), &awsses.CfnEmailIdentityProps{
 		EmailIdentity: jsii.String(domain),
@@ -38,13 +39,23 @@ func createWeeklyReport(scope constructs.Construct, projectStackName string, cfg
 			ResourceRecords: &[]*string{record[1]},
 		})
 	}
-	identityArn := fmt.Sprintf("arn:aws:ses:%s:%s:identity/%s", cfg.Region, cfg.Account, domain)
+	// SES authorizes SendEmail against the sender's identity and, while the account is in the
+	// SES sandbox, the recipients' identities too.
+	identityArn := func(domain string) string {
+		return fmt.Sprintf("arn:aws:ses:%s:%s:identity/%s", cfg.Region, cfg.Account, domain)
+	}
+	identityArns := []string{identityArn(domain)}
+	for _, to := range strings.Split(cfg.ReportTo, ",") {
+		if arn := identityArn(emailDomain(to)); !slices.Contains(identityArns, arn) {
+			identityArns = append(identityArns, arn)
+		}
+	}
 
 	role := newRole(scope, "WeeklyReportRole", projectStackName+"-weekly-report-role", "lambda.amazonaws.com", map[string]map[string]interface{}{
 		projectStackName + "-weekly-report-policy": policyDocument(
 			logStatement,
 			statement([]string{"dynamodb:Scan", "dynamodb:GetItem"}, data.TableArn()),
-			statement([]string{"ses:SendEmail"}, identityArn),
+			statement([]string{"ses:SendEmail"}, identityArns...),
 		),
 	})
 
@@ -76,4 +87,8 @@ func createWeeklyReport(scope constructs.Construct, projectStackName string, cfg
 	})
 
 	return fn
+}
+
+func emailDomain(address string) string {
+	return strings.TrimSpace(address[strings.LastIndex(address, "@")+1:])
 }
