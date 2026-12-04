@@ -45,8 +45,8 @@ func main() {
 		ZoneID:          zoneID,
 		ApiDomainName:   "dev-api.lunchbuddiesapp.com",
 		ParameterPrefix: "/lunch-buddies/dev",
-		AlertEmail:      "alerts@lunchbuddiesapp.com",
-		ReportTo:        "alerts@lunchbuddiesapp.com",
+		AlertEmail:      "alerts@dev.lunchbuddiesapp.com",
+		ReportTo:        "alerts@dev.lunchbuddiesapp.com",
 		ReportFrom:      "reports@dev.lunchbuddiesapp.com",
 	}, &awscdk.StackProps{
 		Env: &awscdk.Environment{Account: jsii.String(account), Region: jsii.String(region)},
