@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"log"
+	"log/slog"
 	"os"
 	"strings"
 	"time"
@@ -38,5 +39,13 @@ func main() {
 		To:       strings.Split(to, ","),
 		Now:      time.Now,
 	}
-	lambda.Start(deps.Send)
+	lambda.Start(func(ctx context.Context) error {
+		// Log the failure: a returned error isn't written to the function's logs, and the
+		// stack's errors alarm only sees what's logged.
+		err := deps.Send(ctx)
+		if err != nil {
+			slog.Error("weekly report failed", "error", err)
+		}
+		return err
+	})
 }

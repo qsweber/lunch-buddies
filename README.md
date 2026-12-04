@@ -71,6 +71,14 @@ Under **Event Subscriptions → Subscribe to bot events**, the app needs `app_me
 plus `app_uninstalled` and `tokens_revoked`, so uninstalls are recorded and dead tokens deleted.
 None of these needs an extra scope.
 
+## Alarms
+
+Each stack has one CloudWatch alarm, `lunch-buddies-<env>-errors` (CloudWatch bills per alarmed
+metric, so one alarm on one metric is the cheapest). A metric filter on every Lambda's log group
+counts error lines, panics, timeouts and crashes into the same metric. A failed Step Functions
+execution is reported by a free EventBridge rule. Both notify the `<stack>-alarms` SNS topic,
+which emails `AlertEmail`. The alarm doesn't say which Lambda failed: search the log groups.
+
 ## Weekly report
 
 Every Monday at 15:00 UTC, the `weekly-report` Lambda emails a table with one row per team that
@@ -83,7 +91,7 @@ It's configured per stack by `ReportTo` and `ReportFrom` in `cdk/main.go`. Prod'
 `ReportFrom` domain in SES with DKIM records in the hosted zone, so two stacks in the account
 can't share a sending domain. If the SES account is
 still in the sandbox, `ReportTo` must also be a verified identity: an address on the verified
-domain is. A failed run triggers the `weekly-report-invocation-errors` alarm. To send one now:
+domain is. A failed run triggers the stack's `<stack>-errors` alarm. To send one now:
 
 ```bash
 aws lambda invoke --region us-west-2 --function-name lunch-buddies-<env>-weekly-report /dev/stdout

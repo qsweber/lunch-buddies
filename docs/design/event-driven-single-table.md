@@ -212,13 +212,13 @@ Stream filter criteria (in `cdk/stream.go`) pass only these two transitions; the
 | Layer | Mechanism |
 |-------|-----------|
 | HTTP create | `attribute_not_exists` on a fresh UUID. Retried bot events ignored. |
-| Stream → router | Batch size 10. 5 retries. Bisect on error. `ReportBatchItemFailures`. On-failure SQS DLQ (`<stack>-stream-dlq`), with an alarm. |
+| Stream → router | Batch size 10. 5 retries. Bisect on error. `ReportBatchItemFailures`. On-failure SQS DLQ (`<stack>-stream-dlq`). The router logs each failure before it's retried, so the errors alarm fires before a record reaches the DLQ. |
 | Router → SFN | Deterministic execution names. `ExecutionAlreadyExists` counts as success. |
 | prepare-poll | Conditional transitions. Re-runs skip to listing members. |
 | poll-user / notify-group | `sent_at` / `notified_at` markers. A crash between the Slack post and the marker can still double-send once. |
 | form-groups | `group_count` + groups in one transaction (§4.3). |
 | Slack rate limits | `slack.RateLimitedError` is returned **unwrapped**, so aws-lambda-go reports `errorType: RateLimitedError` and the SFN `Retry` matches it (backoff from 3s, up to 8 attempts, jitter). Wrapping it with `fmt.Errorf` would break the match. |
-| Alarms | An SNS topic `<stack>-alarms`, fed by an EventBridge rule on SFN `FAILED`/`TIMED_OUT`/`ABORTED` and by the DLQ depth alarm. `EnvConfig.AlertEmail` (empty for now) adds an email subscription. |
+| Alarms | An SNS topic `<stack>-alarms`, fed by an EventBridge rule on SFN `FAILED`/`TIMED_OUT`/`ABORTED` and by one `<stack>-errors` alarm on a metric that every Lambda's log group feeds (error lines, panics, timeouts, crashes). `EnvConfig.AlertEmail` (empty for now) adds an email subscription. |
 
 ## 7. Code structure (as built)
 
