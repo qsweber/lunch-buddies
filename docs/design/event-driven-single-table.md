@@ -80,7 +80,6 @@ flowchart LR
 | `apigateway` | `<stack>-api` | HTTP API v2 `$default` route | `internal/server` |
 | `dynamostream` | `<stack>-stream-router` | DynamoDB stream ESM with filter criteria, DLQ | `internal/workflows/router.go` |
 | `worker` | `<stack>-worker` | Every Step Functions task | `internal/workflows` (`worker.go` dispatches) |
-| `migrate` | – (local CLI) | Run by hand at cutover | `internal/migrate` |
 
 **[rev 4] One worker Lambda for all Step Functions tasks.**
 - Every task payload carries a `task` field (`prepare-poll`, `poll-user`, `form-groups`, `notify-group`, `notify-failure`). `workflows.Deps.Handle` unmarshals the input for that task and calls it.
@@ -100,7 +99,7 @@ Infrastructure is CDK in Go under `cdk/`, written in the template's L1 `Cfn*` st
 
 ## 4. Data model (single table)
 
-The table is `lunch-buddies-<env>-records`, with string keys `pk`/`sk` and **[rev 4]** no secondary index (the `gsi1` that listed a team's polls for `summary` was removed with that command). Entities are distinguished by key shape. **[rev 4]** Timestamps are ISO 8601 strings, always UTC with millisecond precision, e.g. `2026-11-14T18:03:12.123Z` (`repositories.Timestamp`, layout `2006-01-02T15:04:05.000Z`). They were Unix milliseconds at first; strings make the table readable in the console. The fixed width is deliberate. Timestamps are compared and sorted as text (the `ACTIVE_POLL` cutoff condition), which only matches time order when every value has the same shape, so Go's `RFC3339Nano`, which drops trailing zeros, can't be used. Optional timestamps (`closed_at`, `notified_at`, `updated_at`, `uninstalled_at`) are omitted when unset. `migrate` converts the legacy epoch-seconds `created_at` to this format. Stream view is `NEW_AND_OLD_IMAGES`. PITR is on, the table is retained on stack delete, and prod has deletion protection.
+The table is `lunch-buddies-<env>-records`, with string keys `pk`/`sk` and **[rev 4]** no secondary index (the `gsi1` that listed a team's polls for `summary` was removed with that command). Entities are distinguished by key shape. **[rev 4]** Timestamps are ISO 8601 strings, always UTC with millisecond precision, e.g. `2026-11-14T18:03:12.123Z` (`repositories.Timestamp`, layout `2006-01-02T15:04:05.000Z`). They were Unix milliseconds at first; strings make the table readable in the console. The fixed width is deliberate. Timestamps are compared and sorted as text (the `ACTIVE_POLL` cutoff condition), which only matches time order when every value has the same shape, so Go's `RFC3339Nano`, which drops trailing zeros, can't be used. Optional timestamps (`closed_at`, `notified_at`, `updated_at`, `uninstalled_at`) are omitted when unset. Stream view is `NEW_AND_OLD_IMAGES`. PITR is on, the table is retained on stack delete, and prod has deletion protection.
 
 ### 4.1 Items
 
@@ -225,14 +224,13 @@ Stream filter criteria (in `cdk/stream.go`) pass only these two transitions; the
 ```
 Makefile                         # make build → dist/<lambda>.zip for each cmd; test; vet; fmt-check
 cmd/{apigateway,dynamostream,worker}/main.go   # the three Lambdas
-cmd/migrate/main.go                            # local CLI
 internal/
   polls/          parse.go grouping.go messages.go       # pure domain + parity tests
   repositories/   main.go teams.go polls.go               # single table; recording-fake tests
   repositories/memory/                                    # in-memory impl with the same conditions, for service tests
   server/         main.go polls.go respond.go bot.go auth.go service_context.go
   workflows/      deps.go router.go worker.go start_poll.go close_poll.go
-  slack/ (+ slacktest/)  slackverify/  migrate/
+  slack/ (+ slacktest/)  slackverify/
 cdk/              main.go stack.go data.go lambdas.go apigateway.go domain.go workflows.go stream.go alarms.go iam.go
 cdk/statemachines/start_poll.asl.json close_poll.asl.json
 .github/workflows/ci.yml pr.yml production.yml           # same names as go-template; Python main.yml removed
@@ -240,7 +238,7 @@ cdk/statemachines/start_poll.asl.json close_poll.asl.json
 
 **Testing:**
 - `go test -race ./...` covers the domain parity cases, repository request shapes and error mapping, and every HTTP route against the in-memory store.
-- It also covers a full create → DM → respond → close → group → notify lifecycle, idempotent re-runs of every task, the stream classifier (including the guarantee that migrated rows don't trigger anything), and the migration transforms.
+- It also covers a full create → DM → respond → close → group → notify lifecycle, idempotent re-runs of every task, the stream classifier (including the guarantee that migrated rows don't trigger anything).
 - `cdk synth --all` runs in CI.
 - The ASL is checked as JSON in CI but has **not** been validated against AWS yet. Run `aws stepfunctions validate-state-machine-definition` (or a dev deploy) before relying on it.
 
@@ -272,6 +270,8 @@ Changing the prod Slack app's URLs needs Slack's review, so **traffic moves to t
 Turning it off is the cutover. Turning it back on is the rollback, with no Slack review needed.
 
 ### 8.4 Migration tool [rev 4: teams only]
+
+**Removed after cutover.** `cmd/migrate` and `internal/migrate` were deleted once the teams had been copied; this section records what they did.
 
 **Only teams are carried over.** Old polls, responses and groups have no value to the new system, so they're left behind in the legacy tables, which are exported and then deleted at decommission (§8.6). That makes the new system start clean, with nothing to convert: no legacy choice formats, no synthetic group keys, no state mapping.
 

@@ -26,7 +26,6 @@ In short:
 | ---- | ---- |
 | `cmd/apigateway`, `cmd/dynamostream`, `cmd/worker` | The three Lambdas: HTTP API, stream router, Step Functions tasks |
 | `cmd/weeklyreport` | Weekly usage email: polls and responses per team (`internal/report`) |
-| `cmd/migrate` | One-off cutover CLI: copies teams from the legacy table, and refuses to run while a legacy poll is in flight |
 | `internal/polls` | Pure domain logic: parsing poll options, grouping, message text |
 | `internal/repositories` | Single-table DynamoDB access (+ `memory/` for tests) |
 | `internal/server` | HTTP routes |
@@ -134,9 +133,6 @@ During the production cutover, the API can forward every Slack request to the le
 API: set `/lunch-buddies/<env>/legacy_forward_url` to its base URL, then recycle the Lambda
 (command above). Delete the parameter and recycle again to serve requests directly. See the
 design doc §8.3 and §8.5.
-
-`go run ./cmd/migrate -target lunch-buddies-prod-records` (a dry run by default) checks the
-legacy table for polls in flight and reports how many teams it would copy; see design doc §8.4.
 
 ## Why DynamoDB?
 
