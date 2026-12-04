@@ -85,13 +85,18 @@ Every Monday at 15:00 UTC, the `weekly-report` Lambda emails a table with one ro
 had activity in the past 7 days: team name, polls run (opened; rejected polls don't count) and
 responses received, plus a total row. It scans the records table, which is fine at this size.
 
-It's configured per stack by `ReportTo` and `ReportFrom` in `cdk/main.go`. Prod's addresses are on
-`lunchbuddiesapp.com`; all of dev's (alerts and report, sender and recipient) are on
-`dev.lunchbuddiesapp.com`. Each stack verifies its own
-`ReportFrom` domain in SES with DKIM records in the hosted zone, so two stacks in the account
-can't share a sending domain. If the SES account is
-still in the sandbox, `ReportTo` must also be a verified identity: an address on the verified
-domain is. A failed run triggers the stack's `<stack>-errors` alarm. To send one now:
+It's configured per stack by `ReportTo` and `ReportFrom` in `cdk/main.go`. Both stacks email
+`alerts@lunchbuddiesapp.com`; prod sends from `reports@lunchbuddiesapp.com` and dev from
+`reports@dev.lunchbuddiesapp.com`. Each stack verifies its own `ReportFrom` domain in SES with
+DKIM records in the hosted zone, so two stacks in the account can't share a sending domain.
+
+Don't give dev a recipient on `dev.lunchbuddiesapp.com` without also adding an MX record for it:
+the zone's wildcard MX doesn't cover a name that has records beneath it, like the DKIM records.
+
+If the SES account is still in the sandbox, `ReportTo` must also be a verified identity, so dev's
+report can't be delivered until prod's stack has verified `lunchbuddiesapp.com`.
+
+A failed run triggers the stack's `<stack>-errors` alarm. To send one now:
 
 ```bash
 aws lambda invoke --region us-west-2 --function-name lunch-buddies-<env>-weekly-report /dev/stdout

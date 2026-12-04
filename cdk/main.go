@@ -29,13 +29,6 @@ type EnvConfig struct {
 	// needs its own sending domain.
 	ReportTo   string
 	ReportFrom string
-
-	// MailExchangers, if set, become an MX record on ReportFrom's domain, so mail to that
-	// domain still arrives. Set it when the domain is a subdomain of the zone: the zone has a
-	// wildcard MX for subdomains (Fastmail), but the stack's DKIM records under the subdomain
-	// make it an existing name, and DNS never matches an existing name to a wildcard. Leave it
-	// empty for the zone apex, whose MX record lives outside the stack.
-	MailExchangers []string
 }
 
 func main() {
@@ -52,11 +45,9 @@ func main() {
 		ZoneID:          zoneID,
 		ApiDomainName:   "dev-api.lunchbuddiesapp.com",
 		ParameterPrefix: "/lunch-buddies/dev",
-		AlertEmail:      "alerts@dev.lunchbuddiesapp.com",
-		ReportTo:        "alerts@dev.lunchbuddiesapp.com",
+		AlertEmail:      "alerts@lunchbuddiesapp.com",
+		ReportTo:        "alerts@lunchbuddiesapp.com",
 		ReportFrom:      "reports@dev.lunchbuddiesapp.com",
-		// The same Fastmail servers as the zone's MX records.
-		MailExchangers: []string{"10 in1-smtp.messagingengine.com.", "20 in2-smtp.messagingengine.com."},
 	}, &awscdk.StackProps{
 		Env: &awscdk.Environment{Account: jsii.String(account), Region: jsii.String(region)},
 	})

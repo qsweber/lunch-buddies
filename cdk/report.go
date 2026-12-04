@@ -39,16 +39,6 @@ func createWeeklyReport(scope constructs.Construct, projectStackName string, cfg
 			ResourceRecords: &[]*string{record[1]},
 		})
 	}
-	if len(cfg.MailExchangers) > 0 {
-		awsroute53.NewCfnRecordSet(scope, jsii.String("ReportDomainMXRecord"), &awsroute53.CfnRecordSetProps{
-			HostedZoneId:    jsii.String(cfg.ZoneID),
-			Name:            jsii.String(domain),
-			Type:            jsii.String("MX"),
-			Ttl:             jsii.String("3600"),
-			ResourceRecords: jsii.Strings(cfg.MailExchangers...),
-		})
-	}
-
 	// SES authorizes SendEmail against the sender's identity and, while the account is in the
 	// SES sandbox, the recipients' identities too.
 	identityArn := func(domain string) string {
