@@ -84,13 +84,18 @@ Every Monday at 15:00 UTC, the `weekly-report` Lambda emails a table with one ro
 had activity in the past 7 days: team name, polls run (opened; rejected polls don't count) and
 responses received, plus a total row. It scans the records table, which is fine at this size.
 
-It's configured per stack by `ReportTo` and `ReportFrom` in `cdk/main.go`. Prod's addresses are on
-`lunchbuddiesapp.com`; all of dev's (alerts and report, sender and recipient) are on
-`dev.lunchbuddiesapp.com`. Each stack verifies its own
-`ReportFrom` domain in SES with DKIM records in the hosted zone, so two stacks in the account
-can't share a sending domain. If the SES account is
-still in the sandbox, `ReportTo` must also be a verified identity: an address on the verified
-domain is. A failed run triggers the stack's `<stack>-errors` alarm. To send one now:
+It's configured per stack in `cdk/main.go`. Every address is on `lunchbuddiesapp.com`: both
+stacks email `alerts@lunchbuddiesapp.com`, prod from `reports@` and dev from `dev-reports@`.
+
+The hosted zone, the domain's SES identity and every email record (Fastmail's MX, SPF and DKIM;
+SES's DKIM) are managed in the
+[qsweber/infrastructure](https://github.com/qsweber/infrastructure) repo's `dns` stack, not here. This
+app only creates its own records in the zone (the API domains and their certificate validation).
+Only use addresses on `lunchbuddiesapp.com` itself. `dev.lunchbuddiesapp.com` is a CNAME to
+CloudFront, so it can't receive mail (a CNAME name can't have an MX record), and an SES identity
+for a subdomain would add records the zone's wildcard MX doesn't cover.
+
+A failed run triggers the stack's `<stack>-errors` alarm. To send one now:
 
 ```bash
 aws lambda invoke --region us-west-2 --function-name lunch-buddies-<env>-weekly-report /dev/stdout

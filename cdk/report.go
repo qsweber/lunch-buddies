@@ -7,8 +7,6 @@ import (
 
 	"github.com/aws/aws-cdk-go/awscdk/v2/awsevents"
 	"github.com/aws/aws-cdk-go/awscdk/v2/awslambda"
-	"github.com/aws/aws-cdk-go/awscdk/v2/awsroute53"
-	"github.com/aws/aws-cdk-go/awscdk/v2/awsses"
 	"github.com/aws/constructs-go/constructs/v10"
 	"github.com/aws/jsii-runtime-go"
 )
@@ -17,28 +15,11 @@ import (
 const reportSchedule = "cron(0 15 ? * MON *)"
 
 // createWeeklyReport emails cfg.ReportTo a table of polls and responses per team every week.
-// The email is sent through SES from cfg.ReportFrom, whose domain this stack verifies with
-// DKIM records in the hosted zone.
+// The email is sent through SES from cfg.ReportFrom. The domain's SES identity and its DKIM
+// records are managed outside this app, in the qsweber/infrastructure repo's dns stack.
 func createWeeklyReport(scope constructs.Construct, projectStackName string, cfg EnvConfig, data *DataResources) *lambdaFunction {
 	domain := emailDomain(cfg.ReportFrom)
 
-	identity := awsses.NewCfnEmailIdentity(scope, jsii.String("ReportEmailIdentity"), &awsses.CfnEmailIdentityProps{
-		EmailIdentity: jsii.String(domain),
-	})
-	dkim := [][2]*string{
-		{identity.AttrDkimDnsTokenName1(), identity.AttrDkimDnsTokenValue1()},
-		{identity.AttrDkimDnsTokenName2(), identity.AttrDkimDnsTokenValue2()},
-		{identity.AttrDkimDnsTokenName3(), identity.AttrDkimDnsTokenValue3()},
-	}
-	for i, record := range dkim {
-		awsroute53.NewCfnRecordSet(scope, jsii.String(fmt.Sprintf("ReportDkimRecord%d", i+1)), &awsroute53.CfnRecordSetProps{
-			HostedZoneId:    jsii.String(cfg.ZoneID),
-			Name:            record[0],
-			Type:            jsii.String("CNAME"),
-			Ttl:             jsii.String("1800"),
-			ResourceRecords: &[]*string{record[1]},
-		})
-	}
 	// SES authorizes SendEmail against the sender's identity and, while the account is in the
 	// SES sandbox, the recipients' identities too.
 	identityArn := func(domain string) string {
