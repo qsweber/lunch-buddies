@@ -86,13 +86,14 @@ had activity in the past 7 days: team name, polls run (opened; rejected polls do
 responses received, plus a total row. It scans the records table, which is fine at this size.
 
 It's configured per stack in `cdk/main.go`. Every address is on `lunchbuddiesapp.com`: both
-stacks email `alerts@lunchbuddiesapp.com`, prod from `reports@` and dev from `dev-reports@`. SES
-allows one identity per domain in the account, so the prod stack (`OwnsReportDomain`) verifies
-`lunchbuddiesapp.com` with DKIM records in the hosted zone, and dev sends through it. Dev's report
-fails until the prod stack has been deployed.
+stacks email `alerts@lunchbuddiesapp.com`, prod from `reports@` and dev from `dev-reports@`.
 
-Don't create DNS records under a subdomain such as `dev.lunchbuddiesapp.com` without also giving
-it an MX record: the zone's wildcard MX doesn't cover a name that has records beneath it.
+The hosted zone, the domain's SES identity and every email record (Fastmail's MX, SPF and DKIM;
+SES's DKIM) are managed in the
+[qsweber/infrastructure](https://github.com/qsweber/infrastructure) repo's `dns` stack, not here. This
+app only creates its own records in the zone (the API domains and their certificate validation).
+Don't add SES identities or records under a subdomain here: records under a subdomain stop the
+zone's wildcard MX from applying to it, so its addresses stop receiving mail.
 
 A failed run triggers the stack's `<stack>-errors` alarm. To send one now:
 
