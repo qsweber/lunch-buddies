@@ -92,8 +92,9 @@ The hosted zone, the domain's SES identity and every email record (Fastmail's MX
 SES's DKIM) are managed in the
 [qsweber/infrastructure](https://github.com/qsweber/infrastructure) repo's `dns` stack, not here. This
 app only creates its own records in the zone (the API domains and their certificate validation).
-Don't add SES identities or records under a subdomain here: records under a subdomain stop the
-zone's wildcard MX from applying to it, so its addresses stop receiving mail.
+Only use addresses on `lunchbuddiesapp.com` itself. `dev.lunchbuddiesapp.com` is a CNAME to
+CloudFront, so it can't receive mail (a CNAME name can't have an MX record), and an SES identity
+for a subdomain would add records the zone's wildcard MX doesn't cover.
 
 A failed run triggers the stack's `<stack>-errors` alarm. To send one now:
 
