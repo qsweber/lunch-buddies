@@ -85,16 +85,14 @@ Every Monday at 15:00 UTC, the `weekly-report` Lambda emails a table with one ro
 had activity in the past 7 days: team name, polls run (opened; rejected polls don't count) and
 responses received, plus a total row. It scans the records table, which is fine at this size.
 
-It's configured per stack by `ReportTo` and `ReportFrom` in `cdk/main.go`. Both stacks email
-`alerts@lunchbuddiesapp.com`; prod sends from `reports@lunchbuddiesapp.com` and dev from
-`reports@dev.lunchbuddiesapp.com`. Each stack verifies its own `ReportFrom` domain in SES with
-DKIM records in the hosted zone, so two stacks in the account can't share a sending domain.
+It's configured per stack in `cdk/main.go`. Every address is on `lunchbuddiesapp.com`: both
+stacks email `alerts@lunchbuddiesapp.com`, prod from `reports@` and dev from `dev-reports@`. SES
+allows one identity per domain in the account, so the prod stack (`OwnsReportDomain`) verifies
+`lunchbuddiesapp.com` with DKIM records in the hosted zone, and dev sends through it. Dev's report
+fails until the prod stack has been deployed.
 
-Don't give dev a recipient on `dev.lunchbuddiesapp.com` without also adding an MX record for it:
-the zone's wildcard MX doesn't cover a name that has records beneath it, like the DKIM records.
-
-If the SES account is still in the sandbox, `ReportTo` must also be a verified identity, so dev's
-report can't be delivered until prod's stack has verified `lunchbuddiesapp.com`.
+Don't create DNS records under a subdomain such as `dev.lunchbuddiesapp.com` without also giving
+it an MX record: the zone's wildcard MX doesn't cover a name that has records beneath it.
 
 A failed run triggers the stack's `<stack>-errors` alarm. To send one now:
 

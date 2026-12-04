@@ -25,10 +25,14 @@ type EnvConfig struct {
 	AlertEmail string
 
 	// ReportTo gets the weekly usage report (comma-separated addresses), sent from
-	// ReportFrom. The stack verifies ReportFrom's domain in SES, so each stack in the account
-	// needs its own sending domain.
+	// ReportFrom.
 	ReportTo   string
 	ReportFrom string
+
+	// OwnsReportDomain makes this stack verify ReportFrom's domain in SES (the identity plus
+	// its DKIM records). SES allows one identity per domain in the account, so exactly one
+	// stack sharing the domain sets it; the others send through that stack's identity.
+	OwnsReportDomain bool
 }
 
 func main() {
@@ -47,21 +51,22 @@ func main() {
 		ParameterPrefix: "/lunch-buddies/dev",
 		AlertEmail:      "alerts@lunchbuddiesapp.com",
 		ReportTo:        "alerts@lunchbuddiesapp.com",
-		ReportFrom:      "reports@dev.lunchbuddiesapp.com",
+		ReportFrom:      "dev-reports@lunchbuddiesapp.com", // through prod's SES identity
 	}, &awscdk.StackProps{
 		Env: &awscdk.Environment{Account: jsii.String(account), Region: jsii.String(region)},
 	})
 
 	NewLunchBuddiesStack(app, "lunch-buddies-prod", EnvConfig{
-		Env:             "prod",
-		Account:         account,
-		Region:          region,
-		ZoneID:          zoneID,
-		ApiDomainName:   "api.lunchbuddiesapp.com",
-		ParameterPrefix: "/lunch-buddies/prod",
-		AlertEmail:      "alerts@lunchbuddiesapp.com",
-		ReportTo:        "alerts@lunchbuddiesapp.com",
-		ReportFrom:      "reports@lunchbuddiesapp.com",
+		Env:              "prod",
+		Account:          account,
+		Region:           region,
+		ZoneID:           zoneID,
+		ApiDomainName:    "api.lunchbuddiesapp.com",
+		ParameterPrefix:  "/lunch-buddies/prod",
+		AlertEmail:       "alerts@lunchbuddiesapp.com",
+		ReportTo:         "alerts@lunchbuddiesapp.com",
+		ReportFrom:       "reports@lunchbuddiesapp.com",
+		OwnsReportDomain: true,
 	}, &awscdk.StackProps{
 		Env: &awscdk.Environment{Account: jsii.String(account), Region: jsii.String(region)},
 	})
