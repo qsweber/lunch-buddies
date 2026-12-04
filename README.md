@@ -25,6 +25,7 @@ In short:
 | Path | What |
 | ---- | ---- |
 | `cmd/apigateway`, `cmd/dynamostream`, `cmd/worker` | The three Lambdas: HTTP API, stream router, Step Functions tasks |
+| `cmd/weeklyreport` | Weekly usage email: polls and responses per team (`internal/report`) |
 | `cmd/migrate` | One-off cutover CLI: copies teams from the legacy table, and refuses to run while a legacy poll is in flight |
 | `internal/polls` | Pure domain logic: parsing poll options, grouping, message text |
 | `internal/repositories` | Single-table DynamoDB access (+ `memory/` for tests) |
@@ -69,6 +70,32 @@ together. The redirect URI must be listed under the app's Redirect URLs.
 Under **Event Subscriptions → Subscribe to bot events**, the app needs `app_mention` (commands),
 plus `app_uninstalled` and `tokens_revoked`, so uninstalls are recorded and dead tokens deleted.
 None of these needs an extra scope.
+
+## Alarms
+
+Each stack has one CloudWatch alarm, `lunch-buddies-<env>-errors` (CloudWatch bills per alarmed
+metric, so one alarm on one metric is the cheapest). A metric filter on every Lambda's log group
+counts error lines, panics, timeouts and crashes into the same metric. A failed Step Functions
+execution is reported by a free EventBridge rule. Both notify the `<stack>-alarms` SNS topic,
+which emails `AlertEmail`. The alarm doesn't say which Lambda failed: search the log groups.
+
+## Weekly report
+
+Every Monday at 15:00 UTC, the `weekly-report` Lambda emails a table with one row per team that
+had activity in the past 7 days: team name, polls run (opened; rejected polls don't count) and
+responses received, plus a total row. It scans the records table, which is fine at this size.
+
+It's configured per stack by `ReportTo` and `ReportFrom` in `cdk/main.go`. Prod's addresses are on
+`lunchbuddiesapp.com`; all of dev's (alerts and report, sender and recipient) are on
+`dev.lunchbuddiesapp.com`. Each stack verifies its own
+`ReportFrom` domain in SES with DKIM records in the hosted zone, so two stacks in the account
+can't share a sending domain. If the SES account is
+still in the sandbox, `ReportTo` must also be a verified identity: an address on the verified
+domain is. A failed run triggers the stack's `<stack>-errors` alarm. To send one now:
+
+```bash
+aws lambda invoke --region us-west-2 --function-name lunch-buddies-<env>-weekly-report /dev/stdout
+```
 
 ## Deploy
 

@@ -282,3 +282,22 @@ var (
 	_ repositories.TeamsRepository = (*Store)(nil)
 	_ repositories.PollsRepository = (*Store)(nil)
 )
+
+func (s *Store) ListActivitySince(_ context.Context, since time.Time) (*repositories.Activity, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	a := &repositories.Activity{}
+	for _, id := range sortedKeys(s.Polls) {
+		if p := s.Polls[id]; !p.CreatedAt.Before(since) {
+			a.Polls = append(a.Polls, p)
+		}
+	}
+	for _, id := range sortedKeys(s.Responses) {
+		for _, k := range sortedKeys(s.Responses[id]) {
+			if r := s.Responses[id][k]; !r.CreatedAt.Before(since) {
+				a.Responses = append(a.Responses, r)
+			}
+		}
+	}
+	return a, nil
+}

@@ -9,13 +9,23 @@ import (
 	"github.com/aws/jsii-runtime-go"
 )
 
-// errorLogPattern matches the level slog's default handler writes for slog.Error ("... ERROR
-// msg key=value") and Go's panic output. It is a CloudWatch Logs filter pattern: any term.
-const errorLogPattern = "?ERROR ?panic"
+// errorLogPattern is a CloudWatch Logs filter pattern (any term) for a failure in a Lambda's
+// logs: the level slog's default handler writes for slog.Error ("... ERROR msg key=value"),
+// Go's panic output, and the lines the Lambda platform writes when an invocation or init
+// times out, crashes or runs out of memory, which never reach the function's own logging.
+const errorLogPattern = `?ERROR ?panic ?"Task timed out" ?"Runtime.ExitError" ?"Status: error" ?"Status: timeout"`
 
-// createAlarms sends to one SNS topic when a workflow execution fails, a stream record lands
-// in the dead-letter queue, any Lambda logs an error, or the API Lambda itself fails.
-func createAlarms(scope constructs.Construct, projectStackName string, cfg EnvConfig, wf *WorkflowResources, stream *StreamResources, api *APIGatewayResources) awssns.CfnTopic {
+// createAlarms sends to one SNS topic when a workflow execution fails or any of the functions
+// logs a failure.
+//
+// It's one alarm per stack, because CloudWatch charges per metric an alarm watches (metric
+// math included), while metric filters are free: every function's log group feeds the same
+// metric. That covers more than per-function alarms on AWS/Lambda Errors did. The API
+// handler and the stream router log the errors they handle (a 5xx, a record they retry before
+// it reaches the dead-letter queue) without failing the invocation. The trade-off: while the
+// alarm is already in ALARM, a failure in another function doesn't notify again; read the
+// log groups to see which function failed.
+func createAlarms(scope constructs.Construct, projectStackName string, cfg EnvConfig, wf *WorkflowResources, functions []*lambdaFunction) awssns.CfnTopic {
 	topic := awssns.NewCfnTopic(scope, jsii.String("AlarmsTopic"), &awssns.CfnTopicProps{
 		TopicName: jsii.String(projectStackName + "-alarms"),
 	})
@@ -52,25 +62,9 @@ func createAlarms(scope constructs.Construct, projectStackName string, cfg EnvCo
 		},
 	})
 
-	awscloudwatch.NewCfnAlarm(scope, jsii.String("StreamDLQAlarm"), &awscloudwatch.CfnAlarmProps{
-		AlarmName:          jsii.String(projectStackName + "-stream-dlq-not-empty"),
-		Namespace:          jsii.String("AWS/SQS"),
-		MetricName:         jsii.String("ApproximateNumberOfMessagesVisible"),
-		Dimensions:         []interface{}{&awscloudwatch.CfnAlarm_DimensionProperty{Name: jsii.String("QueueName"), Value: stream.DeadLetterQueue.AttrQueueName()}},
-		Statistic:          jsii.String("Maximum"),
-		Period:             jsii.Number(300),
-		EvaluationPeriods:  jsii.Number(1),
-		Threshold:          jsii.Number(0),
-		ComparisonOperator: jsii.String("GreaterThanThreshold"),
-		TreatMissingData:   jsii.String("notBreaching"),
-		AlarmActions:       &[]interface{}{topic.Ref()},
-	})
-
-	// The API handler turns errors into a 5xx response and logs them, so the invocation still
-	// succeeds and no other alarm sees it. The worker and stream router also log errors they
-	// handle (e.g. a failed DM) without failing. One metric and alarm per log group.
-	for _, fn := range []*lambdaFunction{api.Function, wf.Worker, stream.Router} {
-		metricName := fn.Name + "-logged-errors"
+	// A different metric name per stack, since both stacks share the namespace.
+	metricName := projectStackName + "-errors"
+	for _, fn := range functions {
 		filter := awslogs.NewCfnMetricFilter(scope, jsii.String(fn.ID+"ErrorLogMetricFilter"), &awslogs.CfnMetricFilterProps{
 			LogGroupName:  fn.LogGroup.Ref(),
 			FilterPattern: jsii.String(errorLogPattern),
@@ -81,29 +75,13 @@ func createAlarms(scope constructs.Construct, projectStackName string, cfg EnvCo
 			}},
 		})
 		filter.AddDependency(fn.LogGroup)
-
-		awscloudwatch.NewCfnAlarm(scope, jsii.String(fn.ID+"ErrorLogAlarm"), &awscloudwatch.CfnAlarmProps{
-			AlarmName:          jsii.String(fn.Name + "-errors-logged"),
-			AlarmDescription:   jsii.String("Error lines in " + *fn.LogGroup.LogGroupName()),
-			Namespace:          jsii.String(logMetricNamespace),
-			MetricName:         jsii.String(metricName),
-			Statistic:          jsii.String("Sum"),
-			Period:             jsii.Number(300),
-			EvaluationPeriods:  jsii.Number(1),
-			Threshold:          jsii.Number(0),
-			ComparisonOperator: jsii.String("GreaterThanThreshold"),
-			TreatMissingData:   jsii.String("notBreaching"),
-			AlarmActions:       &[]interface{}{topic.Ref()},
-		})
 	}
 
-	// Backstop for failures that never reach a log line: timeouts, crashes, init errors.
-	// The worker and stream router are covered by the workflow-failed rule and the DLQ.
-	awscloudwatch.NewCfnAlarm(scope, jsii.String("ApiFunctionErrorsAlarm"), &awscloudwatch.CfnAlarmProps{
-		AlarmName:          jsii.String(api.Function.Name + "-invocation-errors"),
-		Namespace:          jsii.String("AWS/Lambda"),
-		MetricName:         jsii.String("Errors"),
-		Dimensions:         []interface{}{&awscloudwatch.CfnAlarm_DimensionProperty{Name: jsii.String("FunctionName"), Value: api.Function.Function.Ref()}},
+	awscloudwatch.NewCfnAlarm(scope, jsii.String("ErrorsAlarm"), &awscloudwatch.CfnAlarmProps{
+		AlarmName:          jsii.String(projectStackName + "-errors"),
+		AlarmDescription:   jsii.String("A Lambda in " + projectStackName + " logged an error, timed out or crashed. Check its log group."),
+		Namespace:          jsii.String(logMetricNamespace),
+		MetricName:         jsii.String(metricName),
 		Statistic:          jsii.String("Sum"),
 		Period:             jsii.Number(300),
 		EvaluationPeriods:  jsii.Number(1),
