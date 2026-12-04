@@ -24,7 +24,7 @@ type EnvConfig struct {
 	// AlertEmail, if set, is subscribed to the alarms topic.
 	AlertEmail string
 
-	// ReportTo, if set, gets the weekly usage report (comma-separated addresses), sent from
+	// ReportTo gets the weekly usage report (comma-separated addresses), sent from
 	// ReportFrom. The stack verifies ReportFrom's domain in SES, so each stack in the account
 	// needs its own sending domain.
 	ReportTo   string
